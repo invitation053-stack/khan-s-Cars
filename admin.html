@@ -1,8 +1,47 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khan’s Back Office</title><meta name="robots" content="noindex"><link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khan’s Back Office</title><meta name="robots" content="noindex"><link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="style.css">
+<style>
+/* Dashboard charts */
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:8px}
+.chart b.ct{display:block;margin-bottom:2px}
+.chart .sub{font-size:12px;opacity:.6;margin-bottom:12px;display:block}
+.hr{display:grid;grid-template-columns:minmax(70px,120px) 1fr auto;align-items:center;gap:10px;margin:8px 0;font-size:13px}
+.hl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.hv{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.ht{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden}
+.ht i{display:block;height:100%;border-radius:6px;transition:width .4s}
+.ht.dv i{position:absolute;top:0}
+.ht.dv::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.3)}
+.stack{display:flex;height:22px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.07);gap:2px}
+.stack i{display:block;min-width:0}
+.lg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12px}
+.lg span{display:flex;align-items:center;gap:6px;opacity:.85}
+.lg span i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.chart svg{width:100%;height:auto;display:block}
+.empty-c{opacity:.55;font-size:13px;padding:18px 0}
+/* Stock cards */
+.cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.car{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.car .ph{position:relative;aspect-ratio:16/10;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;font-size:13px;opacity:1}
+.car .ph span{opacity:.5}
+.car .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.car .tag{position:absolute;top:10px;left:10px;font-style:normal;font-size:11px;font-weight:700;color:#111;padding:3px 9px;border-radius:99px}
+.car .cb{padding:14px;display:flex;flex-direction:column;flex:1}
+.car .cn{font-size:16px}
+.car .cd{font-size:13px;opacity:.75;margin:6px 0 10px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font-size:12px;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.08)}
+.kvs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1)}
+.kvs div{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.kvs b{font-size:14px}
+.car .acts{display:flex;gap:8px;margin-top:auto;padding-top:12px}
+.thumb{display:block;width:100%;max-height:70px;object-fit:cover;border-radius:8px;margin:4px 0}
+textarea{width:100%;box-sizing:border-box;background:rgba(255,255,255,.04);color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:10px;font:inherit;resize:vertical}
+</style></head>
 <body><div class="wrap" id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
 <script>
 const ST=['Bought','Preparing','Listed','Reserved','Sold','Returned'],LS=['New','Contacted','Negotiating','Won','Lost'];
+const STC={Bought:'#6ea8fe',Preparing:'#f0b429',Listed:'#a78bfa',Reserved:'#2dd4bf',Sold:'#3fb950',Returned:'#f85149'};
 let user=null,cars=[],issues=[],leads=[],tab='dash',editing=null,photo=null,delId=null;
 const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...page().flat(9).filter(Boolean))};
 const T=m=>toast(m,R);
@@ -21,27 +60,81 @@ const upd=(t,id,p)=>run(SB.from(t).update(p).eq('id',id));
 function login(){const e=h('input',{type:'email',required:true}),p=h('input',{type:'password',required:true});
  return[h('div',{class:'brand'},'Khan’s',h('span',{},' Back Office')),h('form',{class:'card pad',style:'max-width:360px;margin-top:16px',onsubmit:async ev=>{ev.preventDefault();const{error}=await SB.auth.signInWithPassword({email:e.value,password:p.value});if(error)T('Wrong email or password.')}},
   h('label',{},'Email'),e,h('label',{style:'margin-top:8px'},'Password'),p,h('button',{class:'btn',type:'submit',style:'margin-top:12px'},'Sign in')),msg?h('div',{class:'toast'},msg):null]}
+
+/* ---------- chart helpers ---------- */
+const card=(title,sub,body)=>h('div',{class:'card pad chart'},h('b',{class:'ct'},title),h('span',{class:'sub'},sub),body);
+const none=t=>h('div',{class:'empty-c'},t);
+function hbars(items){
+ const mx=Math.max(1,...items.map(i=>i.v));
+ return h('div',{},items.map(i=>h('div',{class:'hr'},h('span',{class:'hl',title:i.l},i.l),h('div',{class:'ht'},h('i',{style:`width:${i.v/mx*100}%;background:${i.c}`})),h('b',{class:'hv'},i.t??i.v))))}
+function pipelineChart(){
+ return card('Pipeline','Cars at each stage',hbars(ST.map(s=>({l:s,v:cars.filter(c=>c.status===s).length,c:STC[s]}))))}
+function profitChart(){
+ const dn=cars.filter(done).sort((a,b)=>(a.sold_on||'').localeCompare(b.sold_on||'')).slice(-8);
+ if(!dn.length)return card('Profit per car','Last 8 cars sold or returned',none('No sales yet. Profit bars show up once a car is marked Sold.'));
+ const mx=Math.max(1,...dn.map(c=>Math.abs(profit(c))));
+ return card('Profit per car','Last 8 cars sold or returned',h('div',{},dn.map(c=>{const p=profit(c),w=Math.abs(p)/mx*50;
+  return h('div',{class:'hr'},h('span',{class:'hl',title:name(c)},name(c)),h('div',{class:'ht dv'},h('i',{style:`width:${w}%;left:${p>=0?50:50-w}%;background:${p>=0?'#3fb950':'#f85149'}`})),h('b',{class:'hv'},money(p)))})))}
+function costChart(){
+ const un=cars.filter(c=>c.status!=='Sold'),
+  segs=[{l:'Purchase',v:un.reduce((a,c)=>a+(+c.cost||0),0),c:'#6ea8fe'},{l:'Prep / repairs',v:un.reduce((a,c)=>a+(+c.rep||0),0),c:'#f0b429'},{l:'Issue repairs',v:un.reduce((a,c)=>a+ic(c.id),0),c:'#f85149'}],
+  tot=segs.reduce((a,s)=>a+s.v,0);
+ if(!tot)return card('Where the stock money sits','Cost breakdown of cars still in stock',none('No costs recorded on cars in stock yet.'));
+ return card('Where the stock money sits','Cost breakdown of cars still in stock — '+money(tot),h('div',{},
+  h('div',{class:'stack'},segs.filter(s=>s.v>0).map(s=>h('i',{style:`flex:${s.v};background:${s.c}`,title:s.l+': '+money(s.v)}))),
+  h('div',{class:'lg'},segs.map(s=>h('span',{},h('i',{style:`background:${s.c}`}),s.l+' '+money(s.v))))))}
+function monthChart(){
+ const now=new Date(),ms=[];
+ for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);ms.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
+ const data=ms.map(m=>{const cs=cars.filter(c=>done(c)&&(c.sold_on||'').slice(0,7)===m);
+  return{m,sales:cs.reduce((a,c)=>a+net(c),0),profit:cs.reduce((a,c)=>a+profit(c),0),n:cs.length}});
+ if(!data.some(d=>d.n))return card('Sales by month','Last 6 months — sales vs profit',none('No sales dated in the last 6 months yet.'));
+ const W=600,H=230,pt=14,pb=28,ph=H-pt-pb,
+  mx=Math.max(1,...data.map(d=>Math.max(d.sales,d.profit))),mn=Math.min(0,...data.map(d=>d.profit)),
+  y=v=>pt+(mx-v)/(mx-mn)*ph,z=y(0),sw=W/data.length;
+ let s=`<line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="rgba(255,255,255,.25)"/>`;
+ data.forEach((d,i)=>{
+  const x0=i*sw+sw/2-34,lab=new Date(+d.m.slice(0,4),+d.m.slice(5)-1,1).toLocaleString('en',{month:'short'});
+  [[d.sales,'#6ea8fe',0],[d.profit,d.profit>=0?'#3fb950':'#f85149',36]].forEach(([v,c,o])=>{
+   if(!d.n)return;const top=Math.min(y(v),z),hh=Math.max(Math.abs(y(v)-z),v?2:0);
+   s+=`<rect x="${x0+o}" y="${top}" width="32" height="${hh}" rx="4" fill="${c}"/>`});
+  s+=`<text x="${i*sw+sw/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="#9a9a9a">${lab}</text>`;
+  if(d.n)s+=`<text x="${i*sw+sw/2}" y="${pt-3}" text-anchor="middle" font-size="11" fill="#9a9a9a">${d.n} sold</text>`});
+ const box=h('div',{});box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales and profit by month">${s}</svg>`;
+ return card('Sales by month','Last 6 months — sales vs profit',h('div',{},box,
+  h('div',{class:'lg'},h('span',{},h('i',{style:'background:#6ea8fe'}),'Sales'),h('span',{},h('i',{style:'background:#3fb950'}),'Profit'),h('span',{},h('i',{style:'background:#f85149'}),'Loss'))))}
+
 function dash(){const un=cars.filter(c=>c.status!=='Sold'),sold=cars.filter(c=>c.status==='Sold'),dn=cars.filter(done),st=(l,v)=>h('div',{class:'card stat'},h('span',{class:'mute'},l),h('b',{},v));
  return[h('div',{class:'stats'},st('Cars in stock',un.length),st('Listed for sale',cars.filter(c=>c.status==='Listed').length),st('Money tied up in stock',money(un.reduce((a,c)=>a+tc(c),0))),st('Cars sold',sold.length),
   st('Total profit',money(dn.reduce((a,c)=>a+profit(c),0))),st('Tax collected',money(dn.reduce((a,c)=>a+taxOf(c),0))),st('Discounts given',money(sold.reduce((a,c)=>a+Math.max(0,(+c.ask||0)-(+c.sold_price||0)),0))),
   st('Returns',cars.filter(c=>c.status==='Returned').length+' ('+money(cars.reduce((a,c)=>a+(c.status==='Returned'?+c.refund||0:0),0))+' refunded)'),st('Cars with open issues',cars.filter(c=>open(c.id)).length),st('Open leads',leads.filter(l=>l.status!=='Won'&&l.status!=='Lost').length)),
-  h('h2',{},'Pipeline'),h('div',{class:'stats'},ST.map(s=>st(s,cars.filter(c=>c.status===s).length)))]}
+  h('h2',{},'Insights'),h('div',{class:'charts'},pipelineChart(),costChart(),monthChart(),profitChart())]}
+
 function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
+ const hasD=cars.length>0&&'descr' in cars[0];
  const fld=(k,l,t='text')=>h('div',{},h('label',{},l),f[k]=h('input',{type:t,value:e[k]??'',required:['make','model'].includes(k)}));
  const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();const o={};for(const k in f)o[k]=t(f[k]);if(photo)o.photo_url=photo;photo=null;const id=editing;editing=null;await run(id?SB.from('cars').update(o).eq('id',id):SB.from('cars').insert(o))}},
   h('b',{},e.id?'Edit car':'Add a car'),h('div',{class:'row',style:'margin-top:8px'},fld('make','Make'),fld('model','Model'),fld('year','Year','number'),fld('km','Mileage (km)','number')),
   h('div',{class:'row',style:'margin-top:8px'},fld('ask','Asking price','number'),fld('disc','Discount (amount off)','number'),fld('cost','Purchase price','number'),fld('rep','Repair/prep costs','number'),
-   h('div',{},h('label',{},'Photo'),h('input',{type:'file',accept:'image/*',onchange:async ev=>{const fl=ev.target.files[0];if(!fl)return;const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_');const{error}=await SB.storage.from('cars').upload(p,fl);if(error)return T(error.message);photo=SB.storage.from('cars').getPublicUrl(p).data.publicUrl;T('Photo ready')}}))),
+   h('div',{},h('label',{},'Photo'),e.photo_url?h('img',{src:e.photo_url,alt:'',class:'thumb'}):null,h('input',{type:'file',accept:'image/*',onchange:async ev=>{const fl=ev.target.files[0];if(!fl)return;const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_');const{error}=await SB.storage.from('cars').upload(p,fl);if(error)return T(error.message);photo=SB.storage.from('cars').getPublicUrl(p).data.publicUrl;T('Photo ready')}}))),
+  hasD?h('div',{style:'margin-top:8px'},h('label',{},'Description (shown with the car)'),f.descr=h('textarea',{rows:3,placeholder:'Condition, features, service history…'},e.descr??'')):null,
   h('div',{style:'margin-top:10px;display:flex;gap:8px'},h('button',{class:'btn',type:'submit'},e.id?'Save changes':'Add car'),e.id?h('button',{class:'btn ghost',type:'button',onclick:()=>{editing=null;R()}},'Cancel'):null));
  function t(i){return i.type==='number'?(i.value===''?null:+i.value):i.value}
- const num=(c,k,ph)=>h('input',{type:'number',value:c[k]??'',placeholder:ph,style:'width:120px;margin-top:4px',onchange:ev=>upd('cars',c.id,{[k]:ev.target.value===''?null:+ev.target.value})});
- return[form,h('h2',{},`All cars (${cars.length})`),cars.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Car','Status','Total cost','Price','Sale details','Profit',''].map(x=>h('th',{},x)))),
-  h('tbody',{},cars.map(c=>h('tr',{},h('td',{},h('b',{},name(c)),open(c.id)?h('div',{class:'neg'},'⚠ '+open(c.id)+' open issue(s)'):null),
-   h('td',{},h('select',{onchange:ev=>{const s=ev.target.value,p={status:s};if(s==='Sold'&&!c.sold_on)p.sold_on=today();upd('cars',c.id,p)}},ST.map(s=>h('option',{value:s,selected:s===c.status},s)))),
-   h('td',{},money(tc(c))),h('td',{},money((+c.ask||0)-(+c.disc||0))),
-   h('td',{},done(c)?h('div',{},num(c,'sold_price','Sold for'),c.status==='Returned'?[num(c,'refund','Refund'),h('input',{value:c.return_reason??'',placeholder:'Return reason',style:'width:120px;margin-top:4px',onchange:ev=>upd('cars',c.id,{return_reason:ev.target.value})})]:null):'–'),
-   h('td',{},done(c)?h('span',{class:profit(c)>=0?'pos':'neg'},money(profit(c))):'–'),
-   h('td',{},h('button',{class:'btn ghost sm',onclick:()=>{editing=c.id;R();scrollTo(0,0)}},'Edit'),' ',h('button',{class:'btn ghost sm',onclick:()=>{if(delId===c.id){delId=null;run(SB.from('cars').delete().eq('id',c.id))}else{delId=c.id;R()}}},delId===c.id?'Confirm delete':'Delete'))))))):h('p',{class:'mute'},'No cars yet. Add your first one above.')]}
+ const num=(c,k,ph)=>h('input',{type:'number',value:c[k]??'',placeholder:ph,style:'width:100%;margin-top:4px',onchange:ev=>upd('cars',c.id,{[k]:ev.target.value===''?null:+ev.target.value})});
+ const kv=(l,v,cls)=>h('div',{},h('span',{class:'mute'},l),h('b',{class:cls||''},v));
+ const carCard=c=>{const p=profit(c),chips=[c.year||null,(c.km!==null&&c.km!==undefined&&c.km!=='')?(+c.km).toLocaleString()+' km':null].filter(Boolean);
+  return h('div',{class:'card car'},
+   h('div',{class:'ph'},c.photo_url?h('img',{src:c.photo_url,alt:name(c),loading:'lazy'}):h('span',{},'No photo yet'),h('em',{class:'tag',style:'background:'+(STC[c.status]||'#888')},c.status)),
+   h('div',{class:'cb'},
+    h('b',{class:'cn'},name(c)),
+    open(c.id)?h('div',{class:'neg',style:'font-size:12px'},'⚠ '+open(c.id)+' open issue(s)'):null,
+    h('p',{class:'cd'},c.descr||'No description yet.'),
+    chips.length?h('div',{class:'chips'},chips.map(x=>h('span',{},x))):null,
+    h('div',{class:'kvs'},kv('Price',money((+c.ask||0)-(+c.disc||0))),kv('Total cost',money(tc(c))),kv('Profit',done(c)?money(p):'–',done(c)?(p>=0?'pos':'neg'):'')),
+    h('select',{style:'width:100%;margin-top:10px',onchange:ev=>{const s=ev.target.value,pp={status:s};if(s==='Sold'&&!c.sold_on)pp.sold_on=today();upd('cars',c.id,pp)}},ST.map(s=>h('option',{value:s,selected:s===c.status},s))),
+    done(c)?h('div',{style:'margin-top:6px'},num(c,'sold_price','Sold for'),c.status==='Returned'?[num(c,'refund','Refund'),h('input',{value:c.return_reason??'',placeholder:'Return reason',style:'width:100%;margin-top:4px',onchange:ev=>upd('cars',c.id,{return_reason:ev.target.value})})]:null):null,
+    h('div',{class:'acts'},h('button',{class:'btn ghost sm',onclick:()=>{editing=c.id;R();scrollTo(0,0)}},'Edit'),h('button',{class:'btn ghost sm',onclick:()=>{if(delId===c.id){delId=null;run(SB.from('cars').delete().eq('id',c.id))}else{delId=c.id;R()}}},delId===c.id?'Confirm delete':'Delete'))))};
+ return[form,h('h2',{},`All cars (${cars.length})`),cars.length?h('div',{class:'cars'},cars.map(carCard)):h('p',{class:'mute'},'No cars yet. Add your first one above.')]}
 function issuesV(){const sel=h('select',{required:true},h('option',{value:''},'Choose car'),cars.map(c=>h('option',{value:c.id},name(c)))),d=h('input',{placeholder:'What is wrong?',required:true}),dt=h('input',{type:'date',value:today()}),co=h('input',{type:'number',placeholder:'Optional'});
  const all=[...issues].sort((a,b)=>(a.fixed?1:0)-(b.fixed?1:0)||b.found.localeCompare(a.found));
  return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();run(SB.from('issues').insert({car_id:sel.value,descr:d.value,found:dt.value||today(),cost:co.value===''?0:+co.value}))}},
