@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khan’s Cars</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap" id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
+<script>
+let cars=[],q='',mk='',sent=false;
+const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...view().flat(9).filter(Boolean));};
+function contact(c){const d=(S.phone||'').replace(/\D/g,'');return d?h('a',{class:'btn',target:'_blank',rel:'noopener',href:'https://wa.me/'+d+'?text='+encodeURIComponent(`Hi, I’m interested in the ${c.year} ${c.make} ${c.model}`)},'WhatsApp us'):null}
+function card(c,sold){const d=+c.disc>0;return h('div',{class:'card'},h('div',{class:'ph'},img(c.photo_url)?h('img',{src:c.photo_url,alt:c.make+' '+c.model}):'No photo',
+ sold?h('span',{class:'tag res ov'},'SOLD'):(c.added&&days(c.added)<=14?h('span',{class:'tag ov',style:'background:var(--ink);color:var(--bg)'},'New'):null)),
+ h('div',{class:'pad'},h('b',{},`${c.year||''} ${c.make} ${c.model}`),' ',!sold&&c.status==='Reserved'?h('span',{class:'tag res'},'Reserved'):null,h('div',{class:'mute'},Number(c.km||0).toLocaleString()+' km'),
+ sold?null:h('div',{class:'price'},d?h('s',{class:'mute'},money(c.ask)):null,d?' ':null,money((+c.ask||0)-(+c.disc||0)),+S.tax_rate>0?h('span',{class:'mute'},' incl. '+S.tax_name):null),
+ !sold&&d?h('span',{class:'tag res'},'Save '+money(c.disc)):null,sold?null:h('div',{style:'margin-top:8px'},contact(c))))}
+const sec=(t,a,s)=>a.length?[h('h2',{},t),h('div',{class:'grid'},a.map(c=>card(c,s)))]:null;
+function enquiry(live){const n=h('input',{required:true,maxlength:100}),p=h('input',{placeholder:'Phone or email'}),m=h('textarea',{rows:3,maxlength:1000}),c=h('select',{},h('option',{value:''},'Any car'),live.map(x=>h('option',{value:`${x.year||''} ${x.make} ${x.model}`.trim()},`${x.year||''} ${x.make} ${x.model}`)));
+ return h('form',{class:'card pad',style:'margin-top:20px',onsubmit:async e=>{e.preventDefault();const{error}=await SB.from('leads').insert({name:n.value,phone:p.value,car:c.value,note:m.value,status:'New'});if(error)toast('Could not send. Please try again.',R);else{sent=true;R()}}},
+ h('b',{},'Send us an enquiry'),sent?h('p',{class:'pos'},'Thanks! We’ll contact you soon.'):[h('div',{class:'row',style:'margin-top:8px'},h('div',{},h('label',{},'Your name'),n),h('div',{},h('label',{},'Phone or email'),p),h('div',{},h('label',{},'Car'),c)),h('div',{style:'margin-top:8px'},h('label',{},'Message'),m),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Send enquiry')])}
+function view(){const live=cars.filter(c=>c.status==='Listed'||c.status==='Reserved'),so=!!(q||mk);
+ const list=live.filter(c=>(!mk||c.make===mk)&&`${c.make} ${c.model} ${c.year}`.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(b.added||'').localeCompare(a.added||''));
+ const sold=cars.filter(c=>c.status==='Sold').sort((a,b)=>(b.sold_on||'').localeCompare(a.sold_on||'')).slice(0,6);
+ return[h('header',{},h('div',{class:'brand'},'Khan’s',h('span',{},' Cars'))),h('p',{class:'mute'},S.tagline||''),
+ h('div',{class:'bar'},h('input',{placeholder:'Search make, model, year',value:q,oninput:e=>{q=e.target.value;const p=e.target.selectionStart;R();const i=document.querySelector('input');i.focus();i.setSelectionRange(p,p)}}),
+  h('select',{onchange:e=>{mk=e.target.value;R()}},h('option',{value:''},'All makes'),[...new Set(live.map(c=>c.make))].sort().map(m=>h('option',{value:m,selected:m===mk},m)))),
+ so?null:sec('On sale',live.filter(c=>+c.disc>0)),so?null:sec('Recently added',live.filter(c=>c.added&&days(c.added)<=14)),
+ h('h2',{},so?'Results':'All available cars'),list.length?h('div',{class:'grid'},list.map(c=>card(c))):h('p',{class:'mute'},live.length?'No cars match your search.':'No cars listed right now. Please check back soon.'),
+ so?null:sec('Recently sold',sold,true),enquiry(live),msg?h('div',{class:'toast'},msg):null]}
+(async()=>{const[a,b]=await Promise.all([SB.from('settings').select('*').single(),SB.from('public_cars').select('*')]);S=a.data||{};cars=b.data||[];R()})();
+</script></body></html>

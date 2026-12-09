@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khan’s Back Office</title><meta name="robots" content="noindex"><link rel="stylesheet" href="style.css"></head>
+<body><div class="wrap" id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
+<script>
+const ST=['Bought','Preparing','Listed','Reserved','Sold','Returned'],LS=['New','Contacted','Negotiating','Won','Lost'];
+let user=null,cars=[],issues=[],leads=[],tab='dash',editing=null,photo=null,delId=null;
+const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...page().flat(9).filter(Boolean))};
+const T=m=>toast(m,R);
+const ic=id=>issues.filter(i=>i.car_id===id).reduce((a,i)=>a+(+i.cost||0),0);
+const open=id=>issues.filter(i=>i.car_id===id&&!i.fixed).length;
+const tc=c=>(+c.cost||0)+(+c.rep||0)+ic(c.id);
+const net=c=>c.status==='Returned'?(+c.sold_price||0)-(+c.refund||0):(+c.sold_price||0);
+const taxOf=c=>{const r=+S.tax_rate||0;return r?net(c)*r/(100+r):0};
+const done=c=>c.status==='Sold'||c.status==='Returned';
+const profit=c=>done(c)?net(c)-taxOf(c)-tc(c):null;
+const name=c=>`${c.year||''} ${c.make} ${c.model}`.trim();
+async function load(){const[a,b,c,d]=await Promise.all([SB.from('settings').select('*').single(),SB.from('cars').select('*').order('created_at',{ascending:false}),SB.from('issues').select('*').order('found',{ascending:false}),SB.from('leads').select('*').order('created_at',{ascending:false})]);
+ S=a.data||{};cars=b.data||[];issues=c.data||[];leads=d.data||[];R()}
+async function run(q){const{error}=await q;if(error)T(error.message);await load()}
+const upd=(t,id,p)=>run(SB.from(t).update(p).eq('id',id));
+function login(){const e=h('input',{type:'email',required:true}),p=h('input',{type:'password',required:true});
+ return[h('div',{class:'brand'},'Khan’s',h('span',{},' Back Office')),h('form',{class:'card pad',style:'max-width:360px;margin-top:16px',onsubmit:async ev=>{ev.preventDefault();const{error}=await SB.auth.signInWithPassword({email:e.value,password:p.value});if(error)T('Wrong email or password.')}},
+  h('label',{},'Email'),e,h('label',{style:'margin-top:8px'},'Password'),p,h('button',{class:'btn',type:'submit',style:'margin-top:12px'},'Sign in')),msg?h('div',{class:'toast'},msg):null]}
+function dash(){const un=cars.filter(c=>c.status!=='Sold'),sold=cars.filter(c=>c.status==='Sold'),dn=cars.filter(done),st=(l,v)=>h('div',{class:'card stat'},h('span',{class:'mute'},l),h('b',{},v));
+ return[h('div',{class:'stats'},st('Cars in stock',un.length),st('Listed for sale',cars.filter(c=>c.status==='Listed').length),st('Money tied up in stock',money(un.reduce((a,c)=>a+tc(c),0))),st('Cars sold',sold.length),
+  st('Total profit',money(dn.reduce((a,c)=>a+profit(c),0))),st('Tax collected',money(dn.reduce((a,c)=>a+taxOf(c),0))),st('Discounts given',money(sold.reduce((a,c)=>a+Math.max(0,(+c.ask||0)-(+c.sold_price||0)),0))),
+  st('Returns',cars.filter(c=>c.status==='Returned').length+' ('+money(cars.reduce((a,c)=>a+(c.status==='Returned'?+c.refund||0:0),0))+' refunded)'),st('Cars with open issues',cars.filter(c=>open(c.id)).length),st('Open leads',leads.filter(l=>l.status!=='Won'&&l.status!=='Lost').length)),
+  h('h2',{},'Pipeline'),h('div',{class:'stats'},ST.map(s=>st(s,cars.filter(c=>c.status===s).length)))]}
+function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
+ const fld=(k,l,t='text')=>h('div',{},h('label',{},l),f[k]=h('input',{type:t,value:e[k]??'',required:['make','model'].includes(k)}));
+ const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();const o={};for(const k in f)o[k]=t(f[k]);if(photo)o.photo_url=photo;photo=null;const id=editing;editing=null;await run(id?SB.from('cars').update(o).eq('id',id):SB.from('cars').insert(o))}},
+  h('b',{},e.id?'Edit car':'Add a car'),h('div',{class:'row',style:'margin-top:8px'},fld('make','Make'),fld('model','Model'),fld('year','Year','number'),fld('km','Mileage (km)','number')),
+  h('div',{class:'row',style:'margin-top:8px'},fld('ask','Asking price','number'),fld('disc','Discount (amount off)','number'),fld('cost','Purchase price','number'),fld('rep','Repair/prep costs','number'),
+   h('div',{},h('label',{},'Photo'),h('input',{type:'file',accept:'image/*',onchange:async ev=>{const fl=ev.target.files[0];if(!fl)return;const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_');const{error}=await SB.storage.from('cars').upload(p,fl);if(error)return T(error.message);photo=SB.storage.from('cars').getPublicUrl(p).data.publicUrl;T('Photo ready')}}))),
+  h('div',{style:'margin-top:10px;display:flex;gap:8px'},h('button',{class:'btn',type:'submit'},e.id?'Save changes':'Add car'),e.id?h('button',{class:'btn ghost',type:'button',onclick:()=>{editing=null;R()}},'Cancel'):null));
+ function t(i){return i.type==='number'?(i.value===''?null:+i.value):i.value}
+ const num=(c,k,ph)=>h('input',{type:'number',value:c[k]??'',placeholder:ph,style:'width:120px;margin-top:4px',onchange:ev=>upd('cars',c.id,{[k]:ev.target.value===''?null:+ev.target.value})});
+ return[form,h('h2',{},`All cars (${cars.length})`),cars.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Car','Status','Total cost','Price','Sale details','Profit',''].map(x=>h('th',{},x)))),
+  h('tbody',{},cars.map(c=>h('tr',{},h('td',{},h('b',{},name(c)),open(c.id)?h('div',{class:'neg'},'⚠ '+open(c.id)+' open issue(s)'):null),
+   h('td',{},h('select',{onchange:ev=>{const s=ev.target.value,p={status:s};if(s==='Sold'&&!c.sold_on)p.sold_on=today();upd('cars',c.id,p)}},ST.map(s=>h('option',{value:s,selected:s===c.status},s)))),
+   h('td',{},money(tc(c))),h('td',{},money((+c.ask||0)-(+c.disc||0))),
+   h('td',{},done(c)?h('div',{},num(c,'sold_price','Sold for'),c.status==='Returned'?[num(c,'refund','Refund'),h('input',{value:c.return_reason??'',placeholder:'Return reason',style:'width:120px;margin-top:4px',onchange:ev=>upd('cars',c.id,{return_reason:ev.target.value})})]:null):'–'),
+   h('td',{},done(c)?h('span',{class:profit(c)>=0?'pos':'neg'},money(profit(c))):'–'),
+   h('td',{},h('button',{class:'btn ghost sm',onclick:()=>{editing=c.id;R();scrollTo(0,0)}},'Edit'),' ',h('button',{class:'btn ghost sm',onclick:()=>{if(delId===c.id){delId=null;run(SB.from('cars').delete().eq('id',c.id))}else{delId=c.id;R()}}},delId===c.id?'Confirm delete':'Delete'))))))):h('p',{class:'mute'},'No cars yet. Add your first one above.')]}
+function issuesV(){const sel=h('select',{required:true},h('option',{value:''},'Choose car'),cars.map(c=>h('option',{value:c.id},name(c)))),d=h('input',{placeholder:'What is wrong?',required:true}),dt=h('input',{type:'date',value:today()}),co=h('input',{type:'number',placeholder:'Optional'});
+ const all=[...issues].sort((a,b)=>(a.fixed?1:0)-(b.fixed?1:0)||b.found.localeCompare(a.found));
+ return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();run(SB.from('issues').insert({car_id:sel.value,descr:d.value,found:dt.value||today(),cost:co.value===''?0:+co.value}))}},
+  h('b',{},'Log a problem with a car'),h('div',{class:'row',style:'margin-top:8px'},h('div',{},h('label',{},'Car'),sel),h('div',{},h('label',{},'Problem'),d),h('div',{},h('label',{},'Date it came in'),dt),h('div',{},h('label',{},'Repair cost'),co)),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Log problem')),
+  h('h2',{},`Problems (${all.filter(i=>!i.fixed).length} open)`),all.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Car','Problem','Came in','Fixed','Days','Cost',''].map(x=>h('th',{},x)))),
+  h('tbody',{},all.map(i=>{const c=cars.find(x=>x.id===i.car_id)||{};return h('tr',{},h('td',{},name(c)),h('td',{},i.descr),h('td',{},i.found),h('td',{},i.fixed?h('span',{class:'pos'},i.fixed):h('span',{class:'neg'},'Open')),h('td',{},days(i.found,i.fixed)),
+   h('td',{},h('input',{type:'number',value:i.cost??'',style:'width:100px',onchange:ev=>upd('issues',i.id,{cost:+ev.target.value||0})})),
+   h('td',{},h('button',{class:'btn ghost sm',onclick:()=>upd('issues',i.id,{fixed:i.fixed?null:today()})},i.fixed?'Reopen':'Mark fixed'),' ',h('button',{class:'btn ghost sm',onclick:()=>run(SB.from('issues').delete().eq('id',i.id))},'Delete')))})))):h('p',{class:'mute'},'No problems logged yet.')]}
+function leadsV(){const f={},fld=(k,l)=>h('div',{},h('label',{},l),f[k]=h('input',{required:k==='name'}));
+ return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();const o={status:'New'};for(const k in f)o[k]=f[k].value;run(SB.from('leads').insert(o))}},h('b',{},'Add a customer lead'),h('div',{class:'row',style:'margin-top:8px'},fld('name','Name'),fld('phone','Phone'),fld('car','Car interested in'),fld('note','Notes')),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Add lead')),
+  h('h2',{},`Leads (${leads.length})`),leads.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Customer','Phone','Car','Notes','Status',''].map(x=>h('th',{},x)))),
+  h('tbody',{},leads.map(l=>h('tr',{},h('td',{},h('b',{},l.name)),h('td',{},l.phone),h('td',{},l.car),h('td',{},l.note),h('td',{},h('select',{onchange:ev=>upd('leads',l.id,{status:ev.target.value})},LS.map(s=>h('option',{value:s,selected:s===l.status},s)))),
+   h('td',{},h('button',{class:'btn ghost sm',onclick:()=>run(SB.from('leads').delete().eq('id',l.id))},'Delete'))))))):h('p',{class:'mute'},'No leads yet.')]}
+function settings(){const m={phone:h('input',{value:S.phone||'',placeholder:'e.g. 26876123456 (with country code)'}),cur:h('input',{value:S.cur||''}),tagline:h('input',{value:S.tagline||''}),tax_rate:h('input',{type:'number',step:'any',value:S.tax_rate??0}),tax_name:h('input',{value:S.tax_name||''})};
+ const L={phone:'WhatsApp number (shown to customers)',cur:'Currency symbol',tagline:'Tagline',tax_rate:'Tax rate % (prices include tax; 0 for none)',tax_name:'Tax name (e.g. VAT)'};
+ return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();upd('settings',1,{phone:m.phone.value,cur:m.cur.value,tagline:m.tagline.value,tax_rate:+m.tax_rate.value||0,tax_name:m.tax_name.value||'Tax'})}},h('b',{},'Shop settings'),
+  Object.keys(m).map(k=>h('div',{style:'margin-top:8px'},h('label',{},L[k]),m[k])),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Save settings'))]}
+function page(){if(!user)return login();
+ const tabs=[['dash','Dashboard'],['stock','Stock'],['issues','Issues'],['leads','Leads'],['set','Settings']];
+ return[h('header',{},h('div',{class:'brand'},'Khan’s',h('span',{},' Back Office')),h('nav',{},tabs.map(([k,l])=>h('button',{class:'btn ghost sm'+(tab===k?' on':''),onclick:()=>{tab=k;R()}},l)),h('a',{class:'btn ghost sm',href:'index.html'},'Customer view'),h('button',{class:'btn ghost sm',onclick:()=>SB.auth.signOut()},'Sign out'))),
+  {dash,stock,issues:issuesV,leads:leadsV,set:settings}[tab](),msg?h('div',{class:'toast'},msg):null]}
+SB.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)load();else R()});
+SB.auth.getSession().then(({data})=>{user=data.session?.user||null;user?load():R()});
+</script></body></html>
