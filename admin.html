@@ -36,15 +36,36 @@
 .car .acts{display:flex;gap:8px;margin-top:auto;padding-top:12px}
 .thumb{display:block;width:100%;max-height:70px;object-fit:cover;border-radius:8px;margin:4px 0}
 textarea{width:100%;box-sizing:border-box;background:rgba(255,255,255,.04);color:inherit;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:10px;font:inherit;resize:vertical}
+.dz{border:2px dashed rgba(255,255,255,.25);border-radius:10px;padding:10px;text-align:center;cursor:pointer;font-size:12px;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;transition:border-color .15s,background .15s}
+.dz:hover,.dz:focus-visible{border-color:rgba(255,255,255,.5);outline:none}
+.dz.over{border-color:#ef5350;background:rgba(239,83,80,.12)}
+.dz.busy{opacity:.6;pointer-events:none}
+.dzp{max-width:100%;max-height:64px;border-radius:6px;object-fit:cover}
+.car .ph.over{outline:2px dashed #ef5350;outline-offset:-8px;background:rgba(239,83,80,.12)}
+.car .ph.busy{opacity:.5}
+.stat.link{cursor:pointer;transition:border-color .15s,transform .15s}
+.stat.link:hover{border-color:rgba(255,255,255,.35);transform:translateY(-1px)}
+.stat.link:focus-visible,.hr.lk:focus-visible{outline:2px solid #ef5350;outline-offset:2px}
+.hr.lk{cursor:pointer}.hr.lk:hover .hl{opacity:1;text-decoration:underline}
+.fbar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.fnote{font-size:13px;opacity:.8;margin:4px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.steps{margin:0;padding-left:18px;font-size:13px;line-height:1.8}
+.you{font-size:11px;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.12);margin-left:8px;font-weight:600}
 </style></head>
 <body><div class="wrap" id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
 <script>
 const ST=['Bought','Preparing','Listed','Reserved','Sold','Returned'],LS=['New','Contacted','Negotiating','Won','Lost'];
 const STC={Bought:'#6ea8fe',Preparing:'#f0b429',Listed:'#a78bfa',Reserved:'#2dd4bf',Sold:'#3fb950',Returned:'#f85149'};
+let stockF=null,issueF=null,leadF=null,profiles=[],me=null,usersReady=false,resetId=null,userDel=null;
 let user=null,cars=[],issues=[],leads=[],tab='dash',editing=null,photo=null,delId=null;
 const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...page().flat(9).filter(Boolean))};
 const T=m=>toast(m,R);
+const isAdmin=()=>!usersReady||me?.role==='admin';
+const go=(t,o={})=>{tab=t;stockF=o.stock||null;issueF=o.issue||null;leadF=o.lead||null;R();scrollTo(0,0)};
+const SFL={instock:'Cars in stock',done:'Sold and returned cars'};
+const stockPred=f=>!f?(()=>true):f==='instock'?(c=>c.status!=='Sold'):f==='done'?done:(c=>c.status===f);
+const fnote=(on,txt,clear)=>on?h('div',{class:'fnote'},txt+' ',h('button',{class:'btn ghost sm',onclick:clear},'Show all')):null;
 const ic=id=>issues.filter(i=>i.car_id===id).reduce((a,i)=>a+(+i.cost||0),0);
 const open=id=>issues.filter(i=>i.car_id===id&&!i.fixed).length;
 const tc=c=>(+c.cost||0)+(+c.rep||0)+ic(c.id);
@@ -53,8 +74,8 @@ const taxOf=c=>{const r=+S.tax_rate||0;return r?net(c)*r/(100+r):0};
 const done=c=>c.status==='Sold'||c.status==='Returned';
 const profit=c=>done(c)?net(c)-taxOf(c)-tc(c):null;
 const name=c=>`${c.year||''} ${c.make} ${c.model}`.trim();
-async function load(){const[a,b,c,d]=await Promise.all([SB.from('settings').select('*').single(),SB.from('cars').select('*').order('created_at',{ascending:false}),SB.from('issues').select('*').order('found',{ascending:false}),SB.from('leads').select('*').order('created_at',{ascending:false})]);
- S=a.data||{};cars=b.data||[];issues=c.data||[];leads=d.data||[];R()}
+async function load(){const[a,b,c,d,pf]=await Promise.all([SB.from('settings').select('*').single(),SB.from('cars').select('*').order('created_at',{ascending:false}),SB.from('issues').select('*').order('found',{ascending:false}),SB.from('leads').select('*').order('created_at',{ascending:false}),SB.from('profiles').select('*').order('created_at',{ascending:true})]);
+ S=a.data||{};cars=b.data||[];issues=c.data||[];leads=d.data||[];usersReady=!pf.error;profiles=pf.data||[];me=profiles.find(x=>x.id===user?.id)||null;R()}
 async function run(q){const{error}=await q;if(error)T(error.message);await load()}
 const upd=(t,id,p)=>run(SB.from(t).update(p).eq('id',id));
 function login(){const e=h('input',{type:'email',required:true}),p=h('input',{type:'password',required:true});
@@ -66,9 +87,9 @@ const card=(title,sub,body)=>h('div',{class:'card pad chart'},h('b',{class:'ct'}
 const none=t=>h('div',{class:'empty-c'},t);
 function hbars(items){
  const mx=Math.max(1,...items.map(i=>i.v));
- return h('div',{},items.map(i=>h('div',{class:'hr'},h('span',{class:'hl',title:i.l},i.l),h('div',{class:'ht'},h('i',{style:`width:${i.v/mx*100}%;background:${i.c}`})),h('b',{class:'hv'},i.t??i.v))))}
+ return h('div',{},items.map(i=>h('div',{class:'hr'+(i.go?' lk':''),onclick:i.go||null,title:i.go?'View these cars':null},h('span',{class:'hl',title:i.l},i.l),h('div',{class:'ht'},h('i',{style:`width:${i.v/mx*100}%;background:${i.c}`})),h('b',{class:'hv'},i.t??i.v))))}
 function pipelineChart(){
- return card('Pipeline','Cars at each stage',hbars(ST.map(s=>({l:s,v:cars.filter(c=>c.status===s).length,c:STC[s]}))))}
+ return card('Pipeline','Cars at each stage',hbars(ST.map(s=>({l:s,v:cars.filter(c=>c.status===s).length,c:STC[s],go:()=>go('stock',{stock:s})}))))}
 function profitChart(){
  const dn=cars.filter(done).sort((a,b)=>(a.sold_on||'').localeCompare(b.sold_on||'')).slice(-8);
  if(!dn.length)return card('Profit per car','Last 8 cars sold or returned',none('No sales yet. Profit bars show up once a car is marked Sold.'));
@@ -104,19 +125,58 @@ function monthChart(){
  return card('Sales by month','Last 6 months — sales vs profit',h('div',{},box,
   h('div',{class:'lg'},h('span',{},h('i',{style:'background:#6ea8fe'}),'Sales'),h('span',{},h('i',{style:'background:#3fb950'}),'Profit'),h('span',{},h('i',{style:'background:#f85149'}),'Loss'))))}
 
-function dash(){const un=cars.filter(c=>c.status!=='Sold'),sold=cars.filter(c=>c.status==='Sold'),dn=cars.filter(done),st=(l,v)=>h('div',{class:'card stat'},h('span',{class:'mute'},l),h('b',{},v));
- return[h('div',{class:'stats'},st('Cars in stock',un.length),st('Listed for sale',cars.filter(c=>c.status==='Listed').length),st('Money tied up in stock',money(un.reduce((a,c)=>a+tc(c),0))),st('Cars sold',sold.length),
-  st('Total profit',money(dn.reduce((a,c)=>a+profit(c),0))),st('Tax collected',money(dn.reduce((a,c)=>a+taxOf(c),0))),st('Discounts given',money(sold.reduce((a,c)=>a+Math.max(0,(+c.ask||0)-(+c.sold_price||0)),0))),
-  st('Returns',cars.filter(c=>c.status==='Returned').length+' ('+money(cars.reduce((a,c)=>a+(c.status==='Returned'?+c.refund||0:0),0))+' refunded)'),st('Cars with open issues',cars.filter(c=>open(c.id)).length),st('Open leads',leads.filter(l=>l.status!=='Won'&&l.status!=='Lost').length)),
+function dash(){const un=cars.filter(c=>c.status!=='Sold'),sold=cars.filter(c=>c.status==='Sold'),dn=cars.filter(done),
+ st=(l,v,g)=>h('div',{class:'card stat link',role:'button',tabindex:'0',title:'Click to view',onclick:g,onkeydown:ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();g()}}},h('span',{class:'mute'},l),h('b',{},v));
+ return[h('div',{class:'stats'},
+  st('Cars in stock',un.length,()=>go('stock',{stock:'instock'})),
+  st('Listed for sale',cars.filter(c=>c.status==='Listed').length,()=>go('stock',{stock:'Listed'})),
+  st('Money tied up in stock',money(un.reduce((a,c)=>a+tc(c),0)),()=>go('stock',{stock:'instock'})),
+  st('Cars sold',sold.length,()=>go('stock',{stock:'Sold'})),
+  st('Total profit',money(dn.reduce((a,c)=>a+profit(c),0)),()=>go('stock',{stock:'done'})),
+  st('Tax collected',money(dn.reduce((a,c)=>a+taxOf(c),0)),()=>go('stock',{stock:'done'})),
+  st('Discounts given',money(sold.reduce((a,c)=>a+Math.max(0,(+c.ask||0)-(+c.sold_price||0)),0)),()=>go('stock',{stock:'Sold'})),
+  st('Returns',cars.filter(c=>c.status==='Returned').length+' ('+money(cars.reduce((a,c)=>a+(c.status==='Returned'?+c.refund||0:0),0))+' refunded)',()=>go('stock',{stock:'Returned'})),
+  st('Cars with open issues',cars.filter(c=>open(c.id)).length,()=>go('issues',{issue:'open'})),
+  st('Open leads',leads.filter(l=>l.status!=='Won'&&l.status!=='Lost').length,()=>go('leads',{lead:'open'}))),
   h('h2',{},'Insights'),h('div',{class:'charts'},pipelineChart(),costChart(),monthChart(),profitChart())]}
-
+async function uploadPhoto(fl){
+ if(!fl||!/^image\//.test(fl.type))return{error:'That is not an image. Try a JPG or PNG.'};
+ const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_'),{error}=await SB.storage.from('cars').upload(p,fl);
+ return error?{error:error.message}:{url:SB.storage.from('cars').getPublicUrl(p).data.publicUrl}}
+window.addEventListener('dragover',ev=>ev.preventDefault());
+window.addEventListener('drop',ev=>ev.preventDefault());
+function dropzone(e){
+ const inp=h('input',{type:'file',accept:'image/*',style:'display:none'}),
+  label=h('span',{},e.photo_url?'Drop a new photo, or click to replace':'Drag a photo here, or click to choose'),
+  pv=h('img',{class:'dzp',alt:'',src:e.photo_url||''}),
+  box=h('div',{class:'dz',tabindex:'0',role:'button'},pv,label,inp);
+ if(!e.photo_url)pv.style.display='none';
+ const take=async fl=>{if(!fl)return;
+  if(!/^image\//.test(fl.type)){label.textContent='That is not an image. Try a JPG or PNG.';return}
+  label.textContent='Uploading…';box.classList.add('busy');pv.src=URL.createObjectURL(fl);pv.style.display='block';
+  const r=await uploadPhoto(fl);box.classList.remove('busy');
+  if(r.url){photo=r.url;label.textContent='Photo ready. Click Save to keep it.'}else{photo=null;label.textContent='Upload failed: '+r.error}};
+ box.onclick=()=>inp.click();inp.onclick=ev=>ev.stopPropagation();inp.onchange=()=>take(inp.files[0]);
+ box.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();inp.click()}};
+ ['dragenter','dragover'].forEach(n=>box.addEventListener(n,ev=>{ev.preventDefault();box.classList.add('over')}));
+ ['dragleave','drop'].forEach(n=>box.addEventListener(n,()=>box.classList.remove('over')));
+ box.addEventListener('drop',ev=>{ev.preventDefault();take(ev.dataTransfer.files[0])});
+ return box}
+function cardPh(c,...kids){
+ const ph=h('div',{class:'ph',title:'Drop a photo here to replace it'},...kids);
+ ['dragenter','dragover'].forEach(n=>ph.addEventListener(n,ev=>{ev.preventDefault();ph.classList.add('over')}));
+ ph.addEventListener('dragleave',()=>ph.classList.remove('over'));
+ ph.addEventListener('drop',async ev=>{ev.preventDefault();ph.classList.remove('over');const fl=ev.dataTransfer.files[0];if(!fl)return;
+  ph.classList.add('busy');const r=await uploadPhoto(fl);
+  if(r.url)await upd('cars',c.id,{photo_url:r.url});else{ph.classList.remove('busy');T(r.error)}});
+ return ph}
 function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
  const hasD=cars.length>0&&'descr' in cars[0];
  const fld=(k,l,t='text')=>h('div',{},h('label',{},l),f[k]=h('input',{type:t,value:e[k]??'',required:['make','model'].includes(k)}));
  const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();const o={};for(const k in f)o[k]=t(f[k]);if(photo)o.photo_url=photo;photo=null;const id=editing;editing=null;await run(id?SB.from('cars').update(o).eq('id',id):SB.from('cars').insert(o))}},
   h('b',{},e.id?'Edit car':'Add a car'),h('div',{class:'row',style:'margin-top:8px'},fld('make','Make'),fld('model','Model'),fld('year','Year','number'),fld('km','Mileage (km)','number')),
   h('div',{class:'row',style:'margin-top:8px'},fld('ask','Asking price','number'),fld('disc','Discount (amount off)','number'),fld('cost','Purchase price','number'),fld('rep','Repair/prep costs','number'),
-   h('div',{},h('label',{},'Photo'),e.photo_url?h('img',{src:e.photo_url,alt:'',class:'thumb'}):null,h('input',{type:'file',accept:'image/*',onchange:async ev=>{const fl=ev.target.files[0];if(!fl)return;const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_');const{error}=await SB.storage.from('cars').upload(p,fl);if(error)return T(error.message);photo=SB.storage.from('cars').getPublicUrl(p).data.publicUrl;T('Photo ready')}}))),
+   h('div',{},h('label',{},'Photo'),dropzone(e))),
   hasD?h('div',{style:'margin-top:8px'},h('label',{},'Description (shown with the car)'),f.descr=h('textarea',{rows:3,placeholder:'Condition, features, service history…'},e.descr??'')):null,
   h('div',{style:'margin-top:10px;display:flex;gap:8px'},h('button',{class:'btn',type:'submit'},e.id?'Save changes':'Add car'),e.id?h('button',{class:'btn ghost',type:'button',onclick:()=>{editing=null;R()}},'Cancel'):null));
  function t(i){return i.type==='number'?(i.value===''?null:+i.value):i.value}
@@ -124,7 +184,7 @@ function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
  const kv=(l,v,cls)=>h('div',{},h('span',{class:'mute'},l),h('b',{class:cls||''},v));
  const carCard=c=>{const p=profit(c),chips=[c.year||null,(c.km!==null&&c.km!==undefined&&c.km!=='')?(+c.km).toLocaleString()+' km':null].filter(Boolean);
   return h('div',{class:'card car'},
-   h('div',{class:'ph'},c.photo_url?h('img',{src:c.photo_url,alt:name(c),loading:'lazy'}):h('span',{},'No photo yet'),h('em',{class:'tag',style:'background:'+(STC[c.status]||'#888')},c.status)),
+   cardPh(c,c.photo_url?h('img',{src:c.photo_url,alt:name(c),loading:'lazy'}):h('span',{},'No photo yet'),h('em',{class:'tag',style:'background:'+(STC[c.status]||'#888')},c.status)),
    h('div',{class:'cb'},
     h('b',{class:'cn'},name(c)),
     open(c.id)?h('div',{class:'neg',style:'font-size:12px'},'⚠ '+open(c.id)+' open issue(s)'):null,
@@ -133,29 +193,72 @@ function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
     h('div',{class:'kvs'},kv('Price',money((+c.ask||0)-(+c.disc||0))),kv('Total cost',money(tc(c))),kv('Profit',done(c)?money(p):'–',done(c)?(p>=0?'pos':'neg'):'')),
     h('select',{style:'width:100%;margin-top:10px',onchange:ev=>{const s=ev.target.value,pp={status:s};if(s==='Sold'&&!c.sold_on)pp.sold_on=today();upd('cars',c.id,pp)}},ST.map(s=>h('option',{value:s,selected:s===c.status},s))),
     done(c)?h('div',{style:'margin-top:6px'},num(c,'sold_price','Sold for'),c.status==='Returned'?[num(c,'refund','Refund'),h('input',{value:c.return_reason??'',placeholder:'Return reason',style:'width:100%;margin-top:4px',onchange:ev=>upd('cars',c.id,{return_reason:ev.target.value})})]:null):null,
-    h('div',{class:'acts'},h('button',{class:'btn ghost sm',onclick:()=>{editing=c.id;R();scrollTo(0,0)}},'Edit'),h('button',{class:'btn ghost sm',onclick:()=>{if(delId===c.id){delId=null;run(SB.from('cars').delete().eq('id',c.id))}else{delId=c.id;R()}}},delId===c.id?'Confirm delete':'Delete'))))};
- return[form,h('h2',{},`All cars (${cars.length})`),cars.length?h('div',{class:'cars'},cars.map(carCard)):h('p',{class:'mute'},'No cars yet. Add your first one above.')]}
+    h('div',{class:'acts'},h('button',{class:'btn ghost sm',onclick:()=>{editing=c.id;R();scrollTo(0,0)}},'Edit'),isAdmin()?h('button',{class:'btn ghost sm',onclick:()=>{if(delId===c.id){delId=null;run(SB.from('cars').delete().eq('id',c.id))}else{delId=c.id;R()}}},delId===c.id?'Confirm delete':'Delete'):null)))};
+ const shown=cars.filter(stockPred(stockF)),
+  chip=(k,l)=>h('button',{class:'btn ghost sm'+((stockF||'')===(k||'')?' on':''),onclick:()=>{stockF=k;R()}},l);
+ return[form,h('h2',{},stockF?`${SFL[stockF]||stockF} (${shown.length} of ${cars.length})`:`All cars (${cars.length})`),
+  h('div',{class:'fbar'},chip(null,'All'),chip('instock','In stock'),ST.map(x=>chip(x,x))),
+  shown.length?h('div',{class:'cars'},shown.map(carCard)):h('p',{class:'mute'},cars.length?'No cars match this filter.':'No cars yet. Add your first one above.')]}
 function issuesV(){const sel=h('select',{required:true},h('option',{value:''},'Choose car'),cars.map(c=>h('option',{value:c.id},name(c)))),d=h('input',{placeholder:'What is wrong?',required:true}),dt=h('input',{type:'date',value:today()}),co=h('input',{type:'number',placeholder:'Optional'});
- const all=[...issues].sort((a,b)=>(a.fixed?1:0)-(b.fixed?1:0)||b.found.localeCompare(a.found));
+ const all=[...issues].sort((a,b)=>(a.fixed?1:0)-(b.fixed?1:0)||b.found.localeCompare(a.found)),shown=issueF==='open'?all.filter(i=>!i.fixed):all;
  return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();run(SB.from('issues').insert({car_id:sel.value,descr:d.value,found:dt.value||today(),cost:co.value===''?0:+co.value}))}},
   h('b',{},'Log a problem with a car'),h('div',{class:'row',style:'margin-top:8px'},h('div',{},h('label',{},'Car'),sel),h('div',{},h('label',{},'Problem'),d),h('div',{},h('label',{},'Date it came in'),dt),h('div',{},h('label',{},'Repair cost'),co)),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Log problem')),
-  h('h2',{},`Problems (${all.filter(i=>!i.fixed).length} open)`),all.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Car','Problem','Came in','Fixed','Days','Cost',''].map(x=>h('th',{},x)))),
-  h('tbody',{},all.map(i=>{const c=cars.find(x=>x.id===i.car_id)||{};return h('tr',{},h('td',{},name(c)),h('td',{},i.descr),h('td',{},i.found),h('td',{},i.fixed?h('span',{class:'pos'},i.fixed):h('span',{class:'neg'},'Open')),h('td',{},days(i.found,i.fixed)),
+  h('h2',{},`Problems (${all.filter(i=>!i.fixed).length} open)`),fnote(issueF==='open','Showing open problems only.',()=>{issueF=null;R()}),shown.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Car','Problem','Came in','Fixed','Days','Cost',''].map(x=>h('th',{},x)))),
+  h('tbody',{},shown.map(i=>{const c=cars.find(x=>x.id===i.car_id)||{};return h('tr',{},h('td',{},name(c)),h('td',{},i.descr),h('td',{},i.found),h('td',{},i.fixed?h('span',{class:'pos'},i.fixed):h('span',{class:'neg'},'Open')),h('td',{},days(i.found,i.fixed)),
    h('td',{},h('input',{type:'number',value:i.cost??'',style:'width:100px',onchange:ev=>upd('issues',i.id,{cost:+ev.target.value||0})})),
    h('td',{},h('button',{class:'btn ghost sm',onclick:()=>upd('issues',i.id,{fixed:i.fixed?null:today()})},i.fixed?'Reopen':'Mark fixed'),' ',h('button',{class:'btn ghost sm',onclick:()=>run(SB.from('issues').delete().eq('id',i.id))},'Delete')))})))):h('p',{class:'mute'},'No problems logged yet.')]}
-function leadsV(){const f={},fld=(k,l)=>h('div',{},h('label',{},l),f[k]=h('input',{required:k==='name'}));
+function leadsV(){const shown=leadF==='open'?leads.filter(l=>l.status!=='Won'&&l.status!=='Lost'):leads,f={},fld=(k,l)=>h('div',{},h('label',{},l),f[k]=h('input',{required:k==='name'}));
  return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();const o={status:'New'};for(const k in f)o[k]=f[k].value;run(SB.from('leads').insert(o))}},h('b',{},'Add a customer lead'),h('div',{class:'row',style:'margin-top:8px'},fld('name','Name'),fld('phone','Phone'),fld('car','Car interested in'),fld('note','Notes')),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Add lead')),
-  h('h2',{},`Leads (${leads.length})`),leads.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Customer','Phone','Car','Notes','Status',''].map(x=>h('th',{},x)))),
-  h('tbody',{},leads.map(l=>h('tr',{},h('td',{},h('b',{},l.name)),h('td',{},l.phone),h('td',{},l.car),h('td',{},l.note),h('td',{},h('select',{onchange:ev=>upd('leads',l.id,{status:ev.target.value})},LS.map(s=>h('option',{value:s,selected:s===l.status},s)))),
+  h('h2',{},`Leads (${shown.length})`),fnote(leadF==='open','Showing open leads only (not Won or Lost).',()=>{leadF=null;R()}),shown.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Customer','Phone','Car','Notes','Status',''].map(x=>h('th',{},x)))),
+  h('tbody',{},shown.map(l=>h('tr',{},h('td',{},h('b',{},l.name)),h('td',{},l.phone),h('td',{},l.car),h('td',{},l.note),h('td',{},h('select',{onchange:ev=>upd('leads',l.id,{status:ev.target.value})},LS.map(s=>h('option',{value:s,selected:s===l.status},s)))),
    h('td',{},h('button',{class:'btn ghost sm',onclick:()=>run(SB.from('leads').delete().eq('id',l.id))},'Delete'))))))):h('p',{class:'mute'},'No leads yet.')]}
 function settings(){const m={phone:h('input',{value:S.phone||'',placeholder:'e.g. 26876123456 (with country code)'}),cur:h('input',{value:S.cur||''}),tagline:h('input',{value:S.tagline||''}),tax_rate:h('input',{type:'number',step:'any',value:S.tax_rate??0}),tax_name:h('input',{value:S.tax_name||''})};
  const L={phone:'WhatsApp number (shown to customers)',cur:'Currency symbol',tagline:'Tagline',tax_rate:'Tax rate % (prices include tax; 0 for none)',tax_name:'Tax name (e.g. VAT)'};
  return[h('form',{class:'card pad',onsubmit:ev=>{ev.preventDefault();upd('settings',1,{phone:m.phone.value,cur:m.cur.value,tagline:m.tagline.value,tax_rate:+m.tax_rate.value||0,tax_name:m.tax_name.value||'Tax'})}},h('b',{},'Shop settings'),
   Object.keys(m).map(k=>h('div',{style:'margin-top:8px'},h('label',{},L[k]),m[k])),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Save settings'))]}
+async function adminFn(body){
+ const{data,error}=await SB.functions.invoke('admin-users',{body});
+ if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(_){}return{error:m}}
+ return data&&data.error?{error:data.error}:{data}}
+function usersV(){
+ if(!usersReady)return[card('One-time setup needed','The Users section needs a database table and a small server function.',
+  h('ol',{class:'steps'},h('li',{},'Run users-setup.sql in the Supabase SQL editor.'),h('li',{},'Deploy the admin-users function: supabase functions deploy admin-users'),h('li',{},'Reload this page.')))];
+ const f={name:h('input',{placeholder:'Full name'}),email:h('input',{type:'email',required:true,placeholder:'name@example.com'}),pw:h('input',{type:'password',required:true,placeholder:'At least 8 characters',autocomplete:'new-password'}),
+  role:h('select',{},h('option',{value:'staff'},'Staff'),h('option',{value:'admin'},'Admin'))},
+  err=h('div',{class:'neg',style:'margin-top:8px;font-size:13px'}),
+  na=profiles.filter(u=>u.role==='admin').length;
+ const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();err.textContent='';
+   if(f.pw.value.length<8){err.textContent='Password must be at least 8 characters.';return}
+   btn.disabled=true;btn.textContent='Creating…';
+   const r=await adminFn({action:'create',name:f.name.value.trim(),email:f.email.value.trim(),password:f.pw.value,role:f.role.value});
+   if(r.error){err.textContent=r.error;btn.disabled=false;btn.textContent='Create user';return}
+   await load();T('User created')}},
+  h('b',{},'Create a user'),
+  h('div',{class:'row',style:'margin-top:8px'},h('div',{},h('label',{},'Name'),f.name),h('div',{},h('label',{},'Email'),f.email),h('div',{},h('label',{},'Temporary password'),f.pw),h('div',{},h('label',{},'Role'),f.role)),
+  h('div',{class:'mute',style:'font-size:12px;margin-top:8px'},'Admins can manage users, settings and delete cars. Staff can work with stock, issues and leads.'),
+  err);
+ const btn=h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Create user');form.insertBefore(btn,err);
+ const rows=profiles.map(u=>{const self=u.id===user.id;
+  const rp=h('input',{type:'password',placeholder:'New password',autocomplete:'new-password',style:'width:150px'});
+  return h('tr',{},
+   h('td',{},h('b',{},u.name||'–'),self?h('span',{class:'you'},'You'):null),
+   h('td',{},u.email),
+   h('td',{},h('select',{disabled:self,title:self?'You can’t change your own role':'',onchange:async ev=>{const r=await adminFn({action:'set_role',id:u.id,role:ev.target.value});if(r.error)T(r.error);else await load()}},
+    [['staff','Staff'],['admin','Admin']].map(([v,l])=>h('option',{value:v,selected:u.role===v},l)))),
+   h('td',{},(u.created_at||'').slice(0,10)),
+   h('td',{},resetId===u.id
+    ?h('span',{style:'display:inline-flex;gap:6px;flex-wrap:wrap'},rp,
+      h('button',{class:'btn sm',onclick:async()=>{if(rp.value.length<8)return T('Password must be at least 8 characters.');const r=await adminFn({action:'reset_password',id:u.id,password:rp.value});resetId=null;if(r.error)T(r.error);else T('Password updated')}},'Save'),
+      h('button',{class:'btn ghost sm',onclick:()=>{resetId=null;R()}},'Cancel'))
+    :h('span',{style:'display:inline-flex;gap:6px;flex-wrap:wrap'},
+      h('button',{class:'btn ghost sm',onclick:()=>{resetId=u.id;userDel=null;R()}},'Reset password'),
+      self?null:h('button',{class:'btn ghost sm',onclick:async()=>{if(userDel===u.id){userDel=null;const r=await adminFn({action:'delete',id:u.id});if(r.error)T(r.error);else await load()}else{userDel=u.id;R()}}},userDel===u.id?'Confirm delete':'Delete'))))});
+ return[form,h('h2',{},`Users (${profiles.length})`),h('div',{class:'mute',style:'font-size:13px;margin:-6px 0 10px'},na+' admin'+(na===1?'':'s')+', '+(profiles.length-na)+' staff'),
+  profiles.length?h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['Name','Email','Role','Added',''].map(x=>h('th',{},x)))),h('tbody',{},rows))):h('p',{class:'mute'},'No users yet.')]}
 function page(){if(!user)return login();
- const tabs=[['dash','Dashboard'],['stock','Stock'],['issues','Issues'],['leads','Leads'],['set','Settings']];
- return[h('header',{},h('div',{class:'brand'},'Khan’s',h('span',{},' Back Office')),h('nav',{},tabs.map(([k,l])=>h('button',{class:'btn ghost sm'+(tab===k?' on':''),onclick:()=>{tab=k;R()}},l)),h('a',{class:'btn ghost sm',href:'index.html'},'Customer view'),h('button',{class:'btn ghost sm',onclick:()=>SB.auth.signOut()},'Sign out'))),
-  {dash,stock,issues:issuesV,leads:leadsV,set:settings}[tab](),msg?h('div',{class:'toast'},msg):null]}
+ const tabs=[['dash','Dashboard'],['stock','Stock'],['issues','Issues'],['leads','Leads'],...(isAdmin()?[['set','Settings'],['users','Users']]:[])];
+ return[h('header',{},h('div',{class:'brand'},'Khan’s',h('span',{},' Back Office')),h('nav',{},tabs.map(([k,l])=>h('button',{class:'btn ghost sm'+(tab===k?' on':''),onclick:()=>go(k)},l)),h('a',{class:'btn ghost sm',href:'index.html'},'Customer view'),h('button',{class:'btn ghost sm',onclick:()=>SB.auth.signOut()},'Sign out'))),
+  (tabs.some(t=>t[0]===tab)?{dash,stock,issues:issuesV,leads:leadsV,set:settings,users:usersV}[tab]:dash)(),msg?h('div',{class:'toast'},msg):null]}
 SB.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)load();else R()});
 SB.auth.getSession().then(({data})=>{user=data.session?.user||null;user?load():R()});
 </script></body></html>
