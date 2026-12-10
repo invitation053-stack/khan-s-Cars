@@ -2,16 +2,37 @@
 <body><div class="wrap" id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
 <script>
-let cars=[],q='',mk='',sent=false;
+let cars=[],q='',mk='',sent=false,pBy={},pByCover={};
 const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...view().flat(9).filter(Boolean));};
-function contact(c){const d=(S.phone||'').replace(/\D/g,'');return d?h('a',{class:'btn',target:'_blank',rel:'noopener',href:'https://wa.me/'+d+'?text='+encodeURIComponent(`Hi, I’m interested in the ${c.year} ${c.make} ${c.model}`)},'WhatsApp us'):null}
-function card(c,sold){const d=+c.disc>0;return h('div',{class:'card'},h('div',{class:'ph'},img(c.photo_url)?h('img',{src:c.photo_url,alt:c.make+' '+c.model}):'No photo',
+const nm=c=>{const a=(c.make||'').trim(),b=(c.model||'').trim(),n=b.toLowerCase().includes(a.toLowerCase())?(b||a):`${a} ${b}`.trim();return `${c.year||''} ${n}`.trim()};
+const galOf=c=>[...new Set([c.photo_url,...(pBy[c.id]||pByCover[c.photo_url]||[])].map(img).filter(Boolean))];
+function openLb(list,i0,title){
+ let i=i0,x0=null;const o=h('div',{class:'lb',role:'dialog','aria-modal':'true','aria-label':title}),im=h('img',{alt:title}),cnt=h('span',{class:'lbc'}),th=h('div',{class:'lbt'});
+ const show=n=>{i=(n+list.length)%list.length;im.src=list[i];cnt.textContent=(i+1)+' / '+list.length;[...th.children].forEach((t,k)=>t.classList.toggle('on',k===i));if(th.children[i])th.children[i].scrollIntoView({inline:'center',block:'nearest'})};
+ const close=()=>{document.removeEventListener('keydown',key);o.remove();document.body.style.overflow=''};
+ const key=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(i-1);else if(e.key==='ArrowRight')show(i+1)};
+ list.forEach((u,k)=>th.append(h('img',{src:u,alt:'',onclick:()=>show(k)})));
+ o.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+ o.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>50)show(i+(dx<0?1:-1))});
+ o.append(h('div',{class:'lbh'},h('b',{},title),cnt,h('button',{class:'lbx','aria-label':'Close',onclick:close},'✕')),
+  h('div',{class:'lbm',onclick:e=>{if(e.target===e.currentTarget)close()}},list.length>1?h('button',{class:'lbn','aria-label':'Previous photo',onclick:()=>show(i-1)},'‹'):null,im,list.length>1?h('button',{class:'lbn','aria-label':'Next photo',onclick:()=>show(i+1)},'›'):null),
+  list.length>1?th:null);
+ document.body.append(o);document.body.style.overflow='hidden';document.addEventListener('keydown',key);show(i0)}
+function photoArea(c){const l=galOf(c),t=nm(c);if(!l.length)return h('span',{},'No photo');
+ const strip=h('div',{class:'strip'},l.map((u,k)=>h('img',{src:u,alt:t,loading:k?'lazy':null,onclick:()=>openLb(l,k,t)})));
+ if(l.length<2)return strip;
+ const dots=h('div',{class:'dots'},l.map((_,k)=>h('i',{class:k?'':'on'})));
+ strip.addEventListener('scroll',()=>{const k=Math.round(strip.scrollLeft/(strip.clientWidth||1));[...dots.children].forEach((d,j)=>d.classList.toggle('on',j===k))},{passive:true});
+ const go=d=>()=>strip.scrollBy({left:d*strip.clientWidth,behavior:'smooth'});
+ return[strip,h('span',{class:'tag pc'},'📷 '+l.length),dots,h('button',{class:'sn l',type:'button','aria-label':'Previous photo',onclick:go(-1)},'‹'),h('button',{class:'sn r',type:'button','aria-label':'Next photo',onclick:go(1)},'›')]}
+function contact(c){const d=(S.phone||'').replace(/\D/g,'');return d?h('a',{class:'btn',target:'_blank',rel:'noopener',href:'https://wa.me/'+d+'?text='+encodeURIComponent(`Hi, I’m interested in the ${nm(c)}`)},'WhatsApp us'):null}
+function card(c,sold){const d=+c.disc>0;return h('div',{class:'card'},h('div',{class:'ph'},photoArea(c),
  sold?h('span',{class:'tag res ov'},'SOLD'):(c.added&&days(c.added)<=14?h('span',{class:'tag ov',style:'background:var(--ink);color:var(--bg)'},'New'):null)),
- h('div',{class:'pad'},h('b',{},`${c.year||''} ${c.make} ${c.model}`),' ',!sold&&c.status==='Reserved'?h('span',{class:'tag res'},'Reserved'):null,h('div',{class:'mute'},Number(c.km||0).toLocaleString()+' km'),
+ h('div',{class:'pad'},h('b',{},nm(c)),' ',!sold&&c.status==='Reserved'?h('span',{class:'tag res'},'Reserved'):null,+c.km>0?h('div',{class:'mute'},Number(c.km).toLocaleString()+' km'):null,
  sold?null:h('div',{class:'price'},d?h('s',{class:'mute'},money(c.ask)):null,d?' ':null,money((+c.ask||0)-(+c.disc||0)),+S.tax_rate>0?h('span',{class:'mute'},' incl. '+S.tax_name):null),
  !sold&&d?h('span',{class:'tag res'},'Save '+money(c.disc)):null,sold?null:h('div',{style:'margin-top:8px'},contact(c))))}
 const sec=(t,a,s)=>a.length?[h('h2',{},t),h('div',{class:'grid'},a.map(c=>card(c,s)))]:null;
-function enquiry(live){const n=h('input',{required:true,maxlength:100}),p=h('input',{placeholder:'Phone or email'}),m=h('textarea',{rows:3,maxlength:1000}),c=h('select',{},h('option',{value:''},'Any car'),live.map(x=>h('option',{value:`${x.year||''} ${x.make} ${x.model}`.trim()},`${x.year||''} ${x.make} ${x.model}`)));
+function enquiry(live){const n=h('input',{required:true,maxlength:100}),p=h('input',{placeholder:'Phone or email'}),m=h('textarea',{rows:3,maxlength:1000}),c=h('select',{},h('option',{value:''},'Any car'),live.map(x=>h('option',{value:nm(x)},nm(x))));
  return h('form',{class:'card pad',style:'margin-top:20px',onsubmit:async e=>{e.preventDefault();const{error}=await SB.from('leads').insert({name:n.value,phone:p.value,car:c.value,note:m.value,status:'New'});if(error)toast('Could not send. Please try again.',R);else{sent=true;R()}}},
  h('b',{},'Send us an enquiry'),sent?h('p',{class:'pos'},'Thanks! We’ll contact you soon.'):[h('div',{class:'row',style:'margin-top:8px'},h('div',{},h('label',{},'Your name'),n),h('div',{},h('label',{},'Phone or email'),p),h('div',{},h('label',{},'Car'),c)),h('div',{style:'margin-top:8px'},h('label',{},'Message'),m),h('button',{class:'btn',type:'submit',style:'margin-top:10px'},'Send enquiry')])}
 function view(){const live=cars.filter(c=>c.status==='Listed'||c.status==='Reserved'),so=!!(q||mk);
@@ -22,6 +43,8 @@ function view(){const live=cars.filter(c=>c.status==='Listed'||c.status==='Reser
   h('select',{onchange:e=>{mk=e.target.value;R()}},h('option',{value:''},'All makes'),[...new Set(live.map(c=>c.make))].sort().map(m=>h('option',{value:m,selected:m===mk},m)))),
  so?null:sec('On sale',live.filter(c=>+c.disc>0)),so?null:sec('Recently added',live.filter(c=>c.added&&days(c.added)<=14)),
  h('h2',{},so?'Results':'All available cars'),list.length?h('div',{class:'grid'},list.map(c=>card(c))):h('p',{class:'mute'},live.length?'No cars match your search.':'No cars listed right now. Please check back soon.'),
- so?null:sec('Recently sold',sold,true),enquiry(live),msg?h('div',{class:'toast'},msg):null]}
-(async()=>{const[a,b]=await Promise.all([SB.from('settings').select('*').single(),SB.from('public_cars').select('*')]);S=a.data||{};cars=b.data||[];R()})();
+ so?null:sec('Recently sold',sold,true),enquiry(live),
+ h('footer',{class:'foot'},h('span',{class:'mute'},'© '+new Date().getFullYear()+' Khan’s Cars · Metal Parts (Pty) Ltd'),h('a',{class:'stafflink',href:'admin.html'},'Staff login')),msg?h('div',{class:'toast'},msg):null]}
+(async()=>{const[a,b,p]=await Promise.all([SB.from('settings').select('*').single(),SB.from('public_cars').select('*'),SB.from('car_photos').select('car_id,url,position').order('position',{ascending:true})]);
+ S=a.data||{};cars=b.data||[];(p.data||[]).forEach(r=>{(pBy[r.car_id]=pBy[r.car_id]||[]).push(r.url)});Object.values(pBy).forEach(l=>{pByCover[l[0]]=l});R()})();
 </script></body></html>

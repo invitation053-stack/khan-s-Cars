@@ -51,12 +51,22 @@ textarea{width:100%;box-sizing:border-box;background:rgba(255,255,255,.04);color
 .fnote{font-size:13px;opacity:.8;margin:4px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .steps{margin:0;padding-left:18px;font-size:13px;line-height:1.8}
 .you{font-size:11px;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.12);margin-left:8px;font-weight:600}
+.car .cnt{left:auto;right:10px;background:rgba(0,0,0,.6);color:#fff}
+.gmg{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:4px 0 8px}
+.gmg:empty{display:none}
+.gt{position:relative;aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.06)}
+.gt img{width:100%;height:100%;object-fit:cover;display:block}
+.gt .cov{position:absolute;top:6px;left:6px;font-style:normal;font-size:11px;font-weight:700;background:#ef5350;color:#111;padding:2px 8px;border-radius:99px}
+.gta{position:absolute;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:center;padding:14px 4px 4px;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.gta button{background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:12px}
+.gta button:hover{background:rgba(0,0,0,.85)}
 </style></head>
 <body><div class="wrap" id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script><script src="shared.js"></script>
 <script>
 const ST=['Bought','Preparing','Listed','Reserved','Sold','Returned'],LS=['New','Contacted','Negotiating','Won','Lost'];
 const STC={Bought:'#6ea8fe',Preparing:'#f0b429',Listed:'#a78bfa',Reserved:'#2dd4bf',Sold:'#3fb950',Returned:'#f85149'};
+let gal=[],galFor,photosBy={},photosReady=false;
 let stockF=null,issueF=null,leadF=null,profiles=[],me=null,usersReady=false,resetId=null,userDel=null;
 let user=null,cars=[],issues=[],leads=[],tab='dash',editing=null,photo=null,delId=null;
 const R=()=>{const r=document.getElementById('root');r.innerHTML='';r.append(...page().flat(9).filter(Boolean))};
@@ -74,8 +84,8 @@ const taxOf=c=>{const r=+S.tax_rate||0;return r?net(c)*r/(100+r):0};
 const done=c=>c.status==='Sold'||c.status==='Returned';
 const profit=c=>done(c)?net(c)-taxOf(c)-tc(c):null;
 const name=c=>`${c.year||''} ${c.make} ${c.model}`.trim();
-async function load(){const[a,b,c,d,pf]=await Promise.all([SB.from('settings').select('*').single(),SB.from('cars').select('*').order('created_at',{ascending:false}),SB.from('issues').select('*').order('found',{ascending:false}),SB.from('leads').select('*').order('created_at',{ascending:false}),SB.from('profiles').select('*').order('created_at',{ascending:true})]);
- S=a.data||{};cars=b.data||[];issues=c.data||[];leads=d.data||[];usersReady=!pf.error;profiles=pf.data||[];me=profiles.find(x=>x.id===user?.id)||null;R()}
+async function load(){const[a,b,c,d,pf,ph]=await Promise.all([SB.from('settings').select('*').single(),SB.from('cars').select('*').order('created_at',{ascending:false}),SB.from('issues').select('*').order('found',{ascending:false}),SB.from('leads').select('*').order('created_at',{ascending:false}),SB.from('profiles').select('*').order('created_at',{ascending:true}),SB.from('car_photos').select('*').order('position',{ascending:true})]);
+ S=a.data||{};cars=b.data||[];issues=c.data||[];leads=d.data||[];photosReady=!ph.error;photosBy={};(ph.data||[]).forEach(r=>{(photosBy[r.car_id]=photosBy[r.car_id]||[]).push(r.url)});usersReady=!pf.error;profiles=pf.data||[];me=profiles.find(x=>x.id===user?.id)||null;R()}
 async function run(q){const{error}=await q;if(error)T(error.message);await load()}
 const upd=(t,id,p)=>run(SB.from(t).update(p).eq('id',id));
 function login(){const e=h('input',{type:'email',required:true}),p=h('input',{type:'password',required:true});
@@ -139,6 +149,30 @@ function dash(){const un=cars.filter(c=>c.status!=='Sold'),sold=cars.filter(c=>c
   st('Cars with open issues',cars.filter(c=>open(c.id)).length,()=>go('issues',{issue:'open'})),
   st('Open leads',leads.filter(l=>l.status!=='Won'&&l.status!=='Lost').length,()=>go('leads',{lead:'open'}))),
   h('h2',{},'Insights'),h('div',{class:'charts'},pipelineChart(),costChart(),monthChart(),profitChart())]}
+async function saveGallery(cid,list){
+ const d=await SB.from('car_photos').delete().eq('car_id',cid);if(d.error)return d.error;
+ if(list.length){const i=await SB.from('car_photos').insert(list.map((url,n)=>({car_id:cid,url,position:n})));if(i.error)return i.error}
+ return(await SB.from('cars').update({photo_url:list[0]||null}).eq('id',cid)).error}
+function galleryManager(){
+ const grid=h('div',{class:'gmg'}),st=h('span',{class:'mute'}),inp=h('input',{type:'file',accept:'image/*',multiple:true,style:'display:none'}),
+  zone=h('div',{class:'dz',tabindex:'0',role:'button'},h('span',{},'Drag photos here, or click to choose several'),st,inp);
+ const draw=()=>{grid.innerHTML='';gal.forEach((u,i)=>grid.append(h('div',{class:'gt'},h('img',{src:u,alt:''}),i===0?h('em',{class:'cov'},'Cover'):null,
+  h('div',{class:'gta'},
+   i>0?h('button',{type:'button',title:'Make cover',onclick:()=>{gal.unshift(gal.splice(i,1)[0]);draw()}},'★'):null,
+   i>0?h('button',{type:'button',title:'Move left',onclick:()=>{[gal[i-1],gal[i]]=[gal[i],gal[i-1]];draw()}},'◀'):null,
+   i<gal.length-1?h('button',{type:'button',title:'Move right',onclick:()=>{[gal[i+1],gal[i]]=[gal[i],gal[i+1]];draw()}},'▶'):null,
+   h('button',{type:'button',title:'Remove',onclick:()=>{gal.splice(i,1);draw()}},'✕')))))};
+ const take=async files=>{const fs=[...files].filter(f=>/^image\//.test(f.type));if(!fs.length){st.textContent='Those are not images.';return}
+  zone.classList.add('busy');let n=0,bad=0;
+  for(const fl of fs){st.textContent=`Uploading ${++n} of ${fs.length}…`;const r=await uploadPhoto(fl);if(r.url){gal.push(r.url);draw()}else bad++}
+  zone.classList.remove('busy');st.textContent=bad?`${bad} failed to upload.`:'Done. Click Save to keep these photos.'};
+ zone.onclick=()=>inp.click();inp.onclick=ev=>ev.stopPropagation();inp.onchange=()=>{take(inp.files);inp.value=''};
+ zone.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();inp.click()}};
+ ['dragenter','dragover'].forEach(n=>zone.addEventListener(n,ev=>{ev.preventDefault();zone.classList.add('over')}));
+ ['dragleave','drop'].forEach(n=>zone.addEventListener(n,()=>zone.classList.remove('over')));
+ zone.addEventListener('drop',ev=>{ev.preventDefault();take(ev.dataTransfer.files)});
+ draw();
+ return h('div',{},h('label',{},'Photos (the first one is the cover shown to customers)'),grid,zone)}
 async function uploadPhoto(fl){
  if(!fl||!/^image\//.test(fl.type))return{error:'That is not an image. Try a JPG or PNG.'};
  const p=crypto.randomUUID()+'-'+fl.name.replace(/[^\w.]/g,'_'),{error}=await SB.storage.from('cars').upload(p,fl);
@@ -163,28 +197,37 @@ function dropzone(e){
  box.addEventListener('drop',ev=>{ev.preventDefault();take(ev.dataTransfer.files[0])});
  return box}
 function cardPh(c,...kids){
- const ph=h('div',{class:'ph',title:'Drop a photo here to replace it'},...kids);
+ const ph=h('div',{class:'ph',title:'Drop photos here to add them'},...kids);
  ['dragenter','dragover'].forEach(n=>ph.addEventListener(n,ev=>{ev.preventDefault();ph.classList.add('over')}));
  ph.addEventListener('dragleave',()=>ph.classList.remove('over'));
- ph.addEventListener('drop',async ev=>{ev.preventDefault();ph.classList.remove('over');const fl=ev.dataTransfer.files[0];if(!fl)return;
-  ph.classList.add('busy');const r=await uploadPhoto(fl);
-  if(r.url)await upd('cars',c.id,{photo_url:r.url});else{ph.classList.remove('busy');T(r.error)}});
+ ph.addEventListener('drop',async ev=>{ev.preventDefault();ph.classList.remove('over');const fs=[...ev.dataTransfer.files];if(!fs.length)return;
+  ph.classList.add('busy');const urls=[];let bad='';
+  for(const fl of fs){const r=await uploadPhoto(fl);if(r.url)urls.push(r.url);else bad=r.error}
+  if(!urls.length){ph.classList.remove('busy');T(bad);return}
+  if(photosReady){const cur=photosBy[c.id]||(c.photo_url?[c.photo_url]:[]),er=await saveGallery(c.id,[...cur,...urls]);await load();if(er)T(er.message)}
+  else await upd('cars',c.id,{photo_url:urls[0]})});
  return ph}
 function stock(){const e=cars.find(c=>c.id===editing)||{},f={};
  const hasD=cars.length>0&&'descr' in cars[0];
+ const gkey=e.id||'new';if(galFor!==gkey){galFor=gkey;gal=photosBy[e.id]?[...photosBy[e.id]]:(e.photo_url?[e.photo_url]:[])}
  const fld=(k,l,t='text')=>h('div',{},h('label',{},l),f[k]=h('input',{type:t,value:e[k]??'',required:['make','model'].includes(k)}));
- const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();const o={};for(const k in f)o[k]=t(f[k]);if(photo)o.photo_url=photo;photo=null;const id=editing;editing=null;await run(id?SB.from('cars').update(o).eq('id',id):SB.from('cars').insert(o))}},
+ const form=h('form',{class:'card pad',onsubmit:async ev=>{ev.preventDefault();const o={};for(const k in f)o[k]=t(f[k]);if(!photosReady&&photo)o.photo_url=photo;photo=null;const id=editing;editing=null;
+   if(!photosReady){await run(id?SB.from('cars').update(o).eq('id',id):SB.from('cars').insert(o));return}
+   let cid=id,r;if(id)r=await SB.from('cars').update(o).eq('id',id);else{r=await SB.from('cars').insert(o).select('id').single();cid=r.data&&r.data.id}
+   let er=r.error;if(!er&&cid)er=await saveGallery(cid,gal);
+   galFor=undefined;await load();if(er)T(er.message)}},
   h('b',{},e.id?'Edit car':'Add a car'),h('div',{class:'row',style:'margin-top:8px'},fld('make','Make'),fld('model','Model'),fld('year','Year','number'),fld('km','Mileage (km)','number')),
   h('div',{class:'row',style:'margin-top:8px'},fld('ask','Asking price','number'),fld('disc','Discount (amount off)','number'),fld('cost','Purchase price','number'),fld('rep','Repair/prep costs','number'),
-   h('div',{},h('label',{},'Photo'),dropzone(e))),
+   photosReady?null:h('div',{},h('label',{},'Photo'),dropzone(e))),
+  photosReady?h('div',{style:'margin-top:8px'},galleryManager()):null,
   hasD?h('div',{style:'margin-top:8px'},h('label',{},'Description (shown with the car)'),f.descr=h('textarea',{rows:3,placeholder:'Condition, features, service history…'},e.descr??'')):null,
-  h('div',{style:'margin-top:10px;display:flex;gap:8px'},h('button',{class:'btn',type:'submit'},e.id?'Save changes':'Add car'),e.id?h('button',{class:'btn ghost',type:'button',onclick:()=>{editing=null;R()}},'Cancel'):null));
+  h('div',{style:'margin-top:10px;display:flex;gap:8px'},h('button',{class:'btn',type:'submit'},e.id?'Save changes':'Add car'),e.id?h('button',{class:'btn ghost',type:'button',onclick:()=>{editing=null;galFor=undefined;R()}},'Cancel'):null));
  function t(i){return i.type==='number'?(i.value===''?null:+i.value):i.value}
  const num=(c,k,ph)=>h('input',{type:'number',value:c[k]??'',placeholder:ph,style:'width:100%;margin-top:4px',onchange:ev=>upd('cars',c.id,{[k]:ev.target.value===''?null:+ev.target.value})});
  const kv=(l,v,cls)=>h('div',{},h('span',{class:'mute'},l),h('b',{class:cls||''},v));
  const carCard=c=>{const p=profit(c),chips=[c.year||null,(c.km!==null&&c.km!==undefined&&c.km!=='')?(+c.km).toLocaleString()+' km':null].filter(Boolean);
   return h('div',{class:'card car'},
-   cardPh(c,c.photo_url?h('img',{src:c.photo_url,alt:name(c),loading:'lazy'}):h('span',{},'No photo yet'),h('em',{class:'tag',style:'background:'+(STC[c.status]||'#888')},c.status)),
+   cardPh(c,c.photo_url?h('img',{src:c.photo_url,alt:name(c),loading:'lazy'}):h('span',{},'No photo yet'),h('em',{class:'tag',style:'background:'+(STC[c.status]||'#888')},c.status),(photosBy[c.id]||[]).length>1?h('em',{class:'tag cnt'},'📷 '+photosBy[c.id].length):null),
    h('div',{class:'cb'},
     h('b',{class:'cn'},name(c)),
     open(c.id)?h('div',{class:'neg',style:'font-size:12px'},'⚠ '+open(c.id)+' open issue(s)'):null,
